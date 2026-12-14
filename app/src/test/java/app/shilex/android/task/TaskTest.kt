@@ -1,6 +1,7 @@
 package app.shilex.android.task
 
 import app.shilex.android.control.ScreenElement
+import app.shilex.android.tools.AiProviderTools
 import app.shilex.android.tools.AppTools
 import app.shilex.android.tools.BookingRequest
 import app.shilex.android.tools.BookingTools
@@ -11,6 +12,7 @@ import app.shilex.android.tools.DeviceTools
 import app.shilex.android.tools.DeveloperTools
 import app.shilex.android.tools.DiagnosticsTools
 import app.shilex.android.tools.ExpenseTools
+import app.shilex.android.tools.FacebookTools
 import app.shilex.android.tools.FileTools
 import app.shilex.android.tools.BackupTools
 import app.shilex.android.tools.InfoTools
@@ -40,7 +42,7 @@ class TaskTest {
     @Test
     fun everyToolIsInTheRegistry() {
         val tools = (
-            CommsTools.all() + ClockTools.all() + ReminderTools.all() + MediaTools.all() + InfoTools.all() + NewsTools.all() + ResearchTools.all() + WebTools.all() +
+            AiProviderTools.all() + FacebookTools.all() + CommsTools.all() + ClockTools.all() + ReminderTools.all() + MediaTools.all() + InfoTools.all() + NewsTools.all() + ResearchTools.all() + WebTools.all() +
                 ScreenTools.all() + AppTools.all() + BookingTools.all() + DeviceTools.all() + DiagnosticsTools.all() + MapsTools.all() + VisionTools.all() + ExpenseTools.all() + FileTools.all() + BackupTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + DeveloperTools.all()
             ).map { it.name }
         assertEquals(tools.toSet(), Capabilities.tools)
