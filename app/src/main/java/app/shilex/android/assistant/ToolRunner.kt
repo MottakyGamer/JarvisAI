@@ -165,10 +165,14 @@ class ToolRunner(
                 if (status == "done" && clean) learnFrom(call)
                 if (sensitive && status != "done" && status != "needs_user_tap") duplicates.forget(call.name, args)
                 if (tool != null && response.optString("code") != "duplicate") {
-                    val handover = capability?.handover.orEmpty().takeIf { status == "done" || status == "needs_user_tap" }.orEmpty()
+                    val handover = when (status) {
+                        "done" -> capability?.handover.orEmpty()
+                        "needs_user_tap" -> response.optString("message")
+                        else -> ""
+                    }
                     TaskTracker.result(call.name, status, handover)
                 }
-                val outcome = if (capability?.finish == Finish.User && status == "done") "Opened; you finish it." else ActivityLog.statusLabel(status)
+                val outcome = if (capability?.finish == Finish.User && status == "done") "Opened; waiting for your action." else ActivityLog.statusLabel(status)
                 ActivityLog.add(ActivityLog.Entry(capability?.title ?: ActivityLog.toolLabel(call.name), outcome, local = false))
                 runCatching {
                     journalTask?.let { task ->

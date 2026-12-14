@@ -3,7 +3,7 @@ package app.shilex.android.task
 /** How much harm a wrong action could do. Decides what needs the user's own confirmation. */
 enum class Risk { Low, Medium, High, Financial }
 
-/** Who finishes the job: the phone by itself, or the user in another app (Send, Pay…). */
+/** Who is still needed to finish it: the phone alone, or the user by confirmation/action. */
 enum class Finish { Phone, User }
 
 /**
@@ -77,10 +77,19 @@ object Capabilities {
         Capability("ui_key", "Press a key", Risk.Low),
         Capability("hand_to_user", "Your turn", Risk.Low),
         Capability("call_contact", "Call", Risk.High, Finish.User, "Tap Call in the dialer."),
-        Capability("whatsapp_send", "WhatsApp message", Risk.High),
-        Capability("messenger_send", "Messenger message", Risk.High),
+        Capability(
+            "whatsapp_send", "WhatsApp message", Risk.High, Finish.User,
+            "Check the recipient and exact message, then press JARVIS's physical Allow card before Send is tapped.",
+        ),
+        Capability(
+            "messenger_send", "Messenger message", Risk.High, Finish.User,
+            "Check the recipient and exact message, then press JARVIS's physical Allow card before Send is tapped.",
+        ),
         Capability("email_compose", "Email", Risk.High, Finish.User, "Check the email, then tap Send in the email app."),
-        Capability("sms_send", "Text message", Risk.High),
+        Capability(
+            "sms_send", "Text message", Risk.High, Finish.User,
+            "Check the recipient and exact message, then press JARVIS's physical Allow card before Send is tapped.",
+        ),
         Capability("contact_share", "Share contact", Risk.High, Finish.User, "Choose where to share the contact."),
         Capability(
             "book_tickets", "Book tickets", Risk.Financial, Finish.User,

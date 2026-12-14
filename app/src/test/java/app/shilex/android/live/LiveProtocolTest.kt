@@ -33,7 +33,7 @@ class LiveProtocolTest {
         assertTrue(body.has("outputAudioTranscription"))
         assertFalse(body.getJSONObject("sessionResumption").has("handle"))
         val detection = body.getJSONObject("realtimeInputConfig").getJSONObject("automaticActivityDetection")
-        assertEquals(700, detection.getInt("silenceDurationMs"))
+        assertEquals(850, detection.getInt("silenceDurationMs"))
     }
 
     @Test

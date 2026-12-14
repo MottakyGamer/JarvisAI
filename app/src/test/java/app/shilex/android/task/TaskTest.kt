@@ -48,22 +48,26 @@ class TaskTest {
     }
 
     @Test
-    fun sendingAndPayingAreLeftToTheUser() {
-        listOf("whatsapp_send", "sms_send", "call_contact", "book_tickets").forEach {
+    fun consequentialMessagingWaitsForUserApproval() {
+        listOf("whatsapp_send", "messenger_send", "sms_send", "call_contact", "book_tickets").forEach {
             val cap = Capabilities.of(it)!!
             assertTrue(it, cap.risk >= Risk.High)
             assertEquals(it, Finish.User, cap.finish)
+        }
+        listOf("whatsapp_send", "messenger_send", "sms_send").forEach {
+            assertTrue(it, Capabilities.of(it)!!.handover.contains("physical Allow"))
         }
         assertEquals(Risk.Financial, Capabilities.of("book_tickets")!!.risk)
     }
 
     @Test
-    fun whatsappEndsWaitingForTheUserNotDone() {
+    fun whatsappWaitsForPhysicalApprovalAndVerifiedSend() {
         TaskTracker.heard()
         TaskTracker.step("whatsapp_send", "WhatsApp message")
         assertEquals(TaskState.Executing, TaskTracker.current.value!!.state)
-        TaskTracker.result("whatsapp_send", "done", "Tap Send")
+        TaskTracker.result("whatsapp_send", "done", Capabilities.of("whatsapp_send")!!.handover)
         assertEquals(TaskState.WaitingForYou, TaskTracker.current.value!!.state)
+        assertTrue(TaskTracker.current.value!!.detail.contains("physical Allow"))
         TaskTracker.verified(true, "Sent")
         assertEquals(TaskState.Completed, TaskTracker.current.value!!.state)
     }
