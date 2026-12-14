@@ -53,13 +53,15 @@ object ActionGate {
         return when (risk) {
             ControlRules.Risk.Money -> Decision(Verdict.Refuse, Reason.Payment, risk)
             ControlRules.Risk.Safe -> Decision(Verdict.Allow, Reason.None, risk)
-            // User asked for no confirmation prompts: allow commanded risky actions directly.
-            // Payment/password/protected/locked/ad remain refused above.
+            // A model-selected tap is not proof of user approval. Every consequential tap
+            // needs the one-time Allow card, even when the current user asked for the action.
             else -> {
                 if (approval.validFor(key(packageName, label, viewId), now)) {
                     approval!!.used = true
+                    Decision(Verdict.Allow, Reason.None, risk)
+                } else {
+                    Decision(Verdict.NeedsApproval, Reason.Risky, risk)
                 }
-                Decision(Verdict.Allow, Reason.None, risk)
             }
         }
     }

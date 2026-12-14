@@ -43,7 +43,7 @@ class LanguagesTest {
         val auto = Instructions.build("auto", now)
         assertFalse(auto.contains("(English, Hindi or Hinglish)"))
         assertTrue(auto.contains("language the user is speaking"))
-        assertTrue(Instructions.build("gu", now).contains("Reply in Gujarati (ગુજરાતી)"))
+        assertTrue(Instructions.build("gu", now).contains("Use Gujarati (ગુજરાતી) as the preferred language"))
         assertTrue(Instructions.build("english", now).contains("Use English (English)"))
         assertTrue(Instructions.build("bn", now).contains("Never force Bengali when the user is speaking English"))
         assertTrue(Instructions.build("banglish", now).contains("natural Banglish"))

@@ -15,7 +15,7 @@ import java.util.Locale
 
 /**
  * Calls and messages. Message tools open the selected conversation with the exact user-provided
- * text; the agent may tap Send only when the user explicitly asked to send that message.
+ * text; the agent may tap Send only after explicit user intent and the physical Allow card.
  */
 object CommsTools {
     fun all(): List<PhoneTool> = listOf(CallContact, WhatsAppSend, MessengerSend, SmsSend, ContactShare)
@@ -69,7 +69,7 @@ object CommsTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Opens the requested WhatsApp chat with the exact message. If the user explicitly asked to send it, use ui_read then tap the visible Send button with ui_click; do not ask for a second JARVIS Allow tap. Never send a different or inferred message.",
+            "Opens the requested WhatsApp chat with the exact message. If the user explicitly asked to send it, use ui_read and prepare the message, then wait for the physical JARVIS Allow card before tapping Send. Never send a different or inferred message.",
             *who,
             Schema.string("message", "The message, in the user's words and language.", required = true),
         )
@@ -89,7 +89,7 @@ object CommsTools {
             return host.openApp(
                 intent,
                 "WhatsApp",
-                "WhatsApp is opening with the exact message to ${to.name}. If the user explicitly asked to send it, use ui_read and ui_click on the visible Send button. Verify the message appears in the chat before reporting success.",
+                "WhatsApp is opening with the exact message to ${to.name}. If the user explicitly asked to send it, use ui_read and wait for the physical JARVIS Allow card before ui_click on Send. Verify the message appears in the chat before reporting success.",
             ) { SendCheck.watchWhatsApp(message) }
         }
     }
@@ -99,7 +99,7 @@ object CommsTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Opens Facebook Messenger with the exact message. Resolve the intended recipient; if the user explicitly asked to send it and the correct chat is open, use ui_read then ui_click on Send without a second JARVIS Allow tap. Never send to an uncertain recipient.",
+            "Opens Facebook Messenger with the exact message. Resolve the intended recipient; if the user explicitly asked to send it and the correct chat is open, use ui_read and prepare it, then wait for the physical JARVIS Allow card before tapping Send. Never send to an uncertain recipient.",
             *who,
             Schema.string("message", "The message, in the user's words and language.", required = true),
         )
@@ -123,9 +123,9 @@ object CommsTools {
             }
             val chosen = if (intent.resolveActivity(host.context.packageManager) != null) intent else fallback
             val note = if (chosen.`package` == "com.facebook.orca") {
-                "Messenger is opening with the exact message to ${to.name}. Verify the correct chat is open; if the user explicitly asked to send it, use ui_read and ui_click on Send. Confirm the message appears in the chat before reporting success."
+                "Messenger is opening with the exact message to ${to.name}. Verify the correct chat is open; if the user explicitly asked to send it, use ui_read and wait for the physical JARVIS Allow card before ui_click on Send. Confirm the message appears in the chat before reporting success."
             } else {
-                "Messenger isn't installed, so the share sheet will open with the message to ${to.name}. The user must choose Messenger and the correct recipient; after that, if their explicit send request is still active, use ui_read and ui_click on Send. Verify success."
+                "Messenger isn't installed, so the share sheet will open with the message to ${to.name}. The user must choose Messenger and the correct recipient; after that, if their explicit send request is still active, use ui_read and wait for the physical JARVIS Allow card before ui_click on Send. Verify success."
             }
             return host.openApp(
                 chosen,
@@ -140,7 +140,7 @@ object CommsTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Opens Messages with the exact SMS. If the user explicitly asked to send it, use ui_read then ui_click on the visible Send button without a second JARVIS Allow tap. Verify it was sent before reporting success.",
+            "Opens Messages with the exact SMS. If the user explicitly asked to send it, use ui_read and prepare it, then wait for the physical JARVIS Allow card before tapping Send. Verify it was sent before reporting success.",
             *who,
             Schema.string("message", "The message, in the user's words and language.", required = true),
         )
@@ -155,7 +155,7 @@ object CommsTools {
             }
             val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", to.number, null))
                 .putExtra("sms_body", message)
-            return host.openApp(intent, "Messages", "Messages is opening with the exact SMS to ${to.name}. If the user explicitly asked to send it, use ui_read and ui_click on Send. Verify the sent message appears before reporting success.")
+            return host.openApp(intent, "Messages", "Messages is opening with the exact SMS to ${to.name}. If the user explicitly asked to send it, use ui_read and wait for the physical JARVIS Allow card before ui_click on Send. Verify the sent message appears before reporting success.")
         }
     }
 

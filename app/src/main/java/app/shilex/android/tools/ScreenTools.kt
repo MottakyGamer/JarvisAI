@@ -16,9 +16,8 @@ import org.json.JSONObject
 
 /**
  * Phone control through Accessibility, same tool names as desktop. The model reads the
- * screen, then taps / types / scrolls by element number. An explicit user-commanded outgoing
- * action (for example, Send Message) is executed without a second JARVIS overlay tap; destructive
- * actions still require an Allow card. Money, password and protected apps remain blocked.
+ * screen, then taps / types / scrolls by element number. Every consequential tap requires a
+ * physical JARVIS Allow card; money, password and protected apps remain blocked.
  */
 object ScreenTools {
     fun all(): List<PhoneTool> = listOf(UiRead, UiClick, UiTapSeen, UiType, UiScroll, UiKey, HandToUser)
@@ -132,13 +131,13 @@ object ScreenTools {
             val pkg = target.packageName?.toString().orEmpty()
             if (ControlRules.blocked(pkg)) return blocked(pkg)
             val label = service.labelOf(target)
-            val risk = ControlRules.clickRisk(label, target.viewIdResourceName.orEmpty())
-            if (risk == ControlRules.Risk.Money) return payment(label)
+            val decision = service.decide(target)
+            if (decision.verdict == ActionGate.Verdict.Refuse) {
+                return if (decision.reason == ActionGate.Reason.Payment) payment(label)
+                else Results.failed("tap_refused", ActionGate.say(decision))
+            }
             var approval: ActionGate.Approval? = null
-            // The model may only call this after the user's explicit request. Sending a message
-            // already has that direct authorization; do not interrupt hands-free use with a
-            // second JARVIS Allow overlay. Destructive actions still need a physical approval.
-            if (risk == ControlRules.Risk.Destructive) {
+            if (decision.verdict == ActionGate.Verdict.NeedsApproval) {
                 val what = "Tap \"${ScreenText.shorten(label.ifEmpty { "this button" })}\""
                 approval = service.overlay.approve(what, service.approvalKey(target))
                     ?: return Results.failed("cancelled", "The user didn't allow it. Don't try again unless they ask.")
@@ -236,9 +235,7 @@ object ScreenTools {
             if (risk == ControlRules.Risk.Money) return payment(name)
             var approval: ActionGate.Approval? = null
             val seenLabel = listOf(target, seen.sees).joinToString(" ")
-            // A user-requested Send/Reply/Share is already explicitly authorized by the voice
-            // command. Keep the extra physical gate for destructive taps only.
-            if (risk == ControlRules.Risk.Destructive) {
+            if (risk != ControlRules.Risk.Safe) {
                 val gateKey = ActionGate.key(there.ifEmpty { pkg }, listOf(seenLabel, label).joinToString(" "), node?.viewIdResourceName.orEmpty())
                 approval = service.overlay.approve("Tap \"$name\"", gateKey)
                     ?: return Results.failed("cancelled", "The user didn't allow it. Don't try again unless they ask.")

@@ -40,7 +40,7 @@ class ActionGateTest {
         }
         // Words that only look like "ad" are not ads.
         listOf("Add to playlist", "Download", "Read more", "Adobe").forEach { assertEquals(it, Verdict.Allow, tap(it).verdict) }
-        assertEquals("That's an ad. I never tap ads. Say skip ad, or pick another number.", ActionGate.say(tap("Sponsored")))
+        assertEquals("এটা একটি বিজ্ঞাপন। আমি বিজ্ঞাপনে ট্যাপ করি না। \"skip ad\" বলুন, অথবা অন্য নম্বর বাছুন।", ActionGate.say(tap("Sponsored")))
         // Markings found near a control: YouTube labels a whole ad card "Sponsored – <ad text>".
         assertEquals(true, ActionGate.isAdMarking("Sponsored – ChatGPT\nछोटी-मोटी गड़बड़ी हो या रोज़ का काम, ChatGPT से बात करके समझें"))
         assertEquals(true, ActionGate.isAdMarking("Sponsored · 4.7 ★ FREE"))
