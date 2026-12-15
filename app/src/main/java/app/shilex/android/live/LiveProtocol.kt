@@ -142,8 +142,18 @@ object LiveProtocol {
     private fun parseContent(content: JSONObject): List<LiveEvent> {
         val events = mutableListOf<LiveEvent>()
         if (content.optBoolean("interrupted")) events += LiveEvent.Interrupted
-        content.optJSONObject("inputTranscription")?.optString("text")
-            ?.takeIf { it.isNotEmpty() }?.let { events += LiveEvent.UserText(it) }
+        content.optJSONObject("inputTranscription")?.let { transcription ->
+            val text = transcription.optString("text").takeIf { it.isNotBlank() }
+            if (text != null) {
+                val speaker = sequenceOf("speakerId", "speaker_id", "speaker")
+                    .map { transcription.optString(it).trim() }
+                    .firstOrNull { it.isNotEmpty() && it != "null" }
+                val language = sequenceOf("languageCode", "language_code", "language")
+                    .map { transcription.optString(it).trim() }
+                    .firstOrNull { it.isNotEmpty() && it != "null" }
+                events += LiveEvent.UserText(text, speaker, language)
+            }
+        }
         val parts = content.optJSONObject("modelTurn")?.optJSONArray("parts")
         for (i in 0 until (parts?.length() ?: 0)) {
             val blob = parts!!.optJSONObject(i)?.optJSONObject("inlineData") ?: continue

@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import app.shilex.android.Diag
 import app.shilex.android.audio.MicRecorder
+import app.shilex.android.audio.LiveSpeakerDiarizer
 import app.shilex.android.audio.TalkOver
 import app.shilex.android.audio.WaveStop
 import app.shilex.android.audio.MusicPause
@@ -63,12 +64,15 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
     private val client = LiveClient(http)
     private val speaker = Speaker()
     private val mic = MicRecorder(::onMicChunk)
+    @Volatile private var speakerDiarizer: LiveSpeakerDiarizer? = null
+    private val serverSpeakerNames = linkedMapOf<String, String>()
     private val wave = WaveStop(app) { interrupt("a wave") }
     private val talkOver = TalkOver(speaker)
     private val transcriptSessionId = UUID.randomUUID().toString()
     private val transcript = Transcript(onPersist = { line ->
         runCatching {
-            val record = JSONObject().put("fromUser", line.fromUser).put("text", line.text).put("at", System.currentTimeMillis())
+            val record = JSONObject().put("fromUser", line.fromUser).put("text", line.text)
+                .put("speaker", line.speaker).put("language", line.language).put("at", System.currentTimeMillis())
             LocalMemoryStore(app).use { db -> db.put("conversation", record.toString(), "conversation:$transcriptSessionId:${line.id}") }
         }
     })
@@ -81,8 +85,8 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         onScreen = { screenVisible },
         note = { if (wanted) client.send(LiveProtocol.appNoteMessage(it)) },
         endSoon = ::endAfterReply,
-        sendImage = { jpeg -> if (wanted) { client.sendImage(jpeg); true } else false },
-        sendImageWithContext = { jpeg, context -> if (wanted) { client.sendImage(jpeg, context); true } else false },
+        sendImage = { jpeg -> wanted && client.sendImage(jpeg) },
+        sendImageWithContext = { jpeg, context -> wanted && client.sendImage(jpeg, context) },
     )
     private val musicPause = MusicPause(app)
 
@@ -107,6 +111,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
     @Volatile private var droppingReply = false
     @Volatile private var lastActivity = 0L
     private var retries = 0; private var watchdog: Job? = null
+    @Volatile private var userTurnGeneration = 0L
 
     // Timings for the diagnostic log (never the words themselves).
     private var connectAt = 0L
@@ -143,6 +148,10 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         musicPause.pause()
         if (wanted) return
         wanted = true
+        userTurnGeneration++
+        speakerDiarizer?.close()
+        speakerDiarizer = LiveSpeakerDiarizer(app)
+        synchronized(serverSpeakerNames) { serverSpeakerNames.clear() }
         retries = 0
         resumeHandle = null
         resetTurnLog()
@@ -185,6 +194,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         // One Gemini conversation in which the user was heard counts as one task (opt-in usage counts).
         if (wanted && lastActivity > startedAt) UsageStats.geminiDone(app, reason, SystemClock.elapsedRealtime() - startedAt)
         wanted = false
+        userTurnGeneration++
         wave.watch(false)
         VoiceService.stop(app)
         musicPause.resume()
@@ -192,6 +202,8 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         ControlService.instance?.overlay?.cancelPending()
         watchdog?.cancel()
         mic.stop()
+        speakerDiarizer?.close()
+        speakerDiarizer = null
         client.close()
         speaker.flush()
         transcript.endTurn()
@@ -239,6 +251,8 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         val key = vault.read(KeyVault.GEMINI_KEY)
         if (key == null) {
             wanted = false
+            speakerDiarizer?.close()
+            speakerDiarizer = null
             _state.update { it.copy(hasKey = false, phase = Phase.Off) }
             return
         }
@@ -295,7 +309,21 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 }
                 heardUser = true
                 tools.userSpoke(event.text)
-                _state.update { it.copy(lines = transcript.add(fromUser = true, event.text)) }
+                val tracker = speakerDiarizer
+                val localSpeaker = tracker?.takeRecentSpeaker()
+                val speakerLabel = event.speakerId?.let(::serverSpeakerLabel) ?: localSpeaker
+                val generation = userTurnGeneration
+                val lines = transcript.add(fromUser = true, piece = event.text, speaker = speakerLabel, language = event.language)
+                _state.update { it.copy(lines = lines) }
+                if (speakerLabel == null && event.speakerId == null && tracker != null) {
+                    val lineId = lines.lastOrNull()?.id
+                    if (lineId != null) scope.launch {
+                        val lateSpeaker = tracker.speakerForRecentTurn()
+                        if (lateSpeaker != null && generation == userTurnGeneration && tracker === speakerDiarizer) {
+                            _state.update { it.copy(lines = transcript.attribute(lineId, lateSpeaker, event.language)) }
+                        }
+                    }
+                }
             }
             is LiveEvent.AssistantText -> if (!droppingReply) {
                 lastActivity = SystemClock.elapsedRealtime()
@@ -303,6 +331,8 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
             }
             LiveEvent.Interrupted -> {
                 // The server cut the old reply itself; audio after this is a new one.
+                userTurnGeneration++
+                speakerDiarizer?.clearPending()
                 Diag.i("reply: interrupted by the user's voice")
                 wave.watch(false)
                 droppingReply = false
@@ -311,6 +341,8 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 transcript.endTurn()
             }
             LiveEvent.TurnComplete -> {
+                userTurnGeneration++
+                speakerDiarizer?.clearPending()
                 speaker.endReply()
                 logTurnEnd()
                 droppingReply = false
@@ -336,6 +368,10 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 connect()
             }
         }
+    }
+
+    private fun serverSpeakerLabel(id: String): String = synchronized(serverSpeakerNames) {
+        serverSpeakerNames.getOrPut(id.trim()) { "Live speaker ${serverSpeakerNames.size + 1}" }
     }
 
     override fun onClosed(problem: String?) {
@@ -366,13 +402,18 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 return
             }
             interrupt("you talked over it")
-            voice.forEach(client::sendAudio)
+            voice.forEach(::sendMicAudio)
             return
         }
         val level = pcmLevel(pcm)
         _level.value = loudness(level)
         if (level > loudest) loudest = level
         if (!replyStarted && level >= VOICE_LEVEL) voiceAt = SystemClock.elapsedRealtime()
+        sendMicAudio(pcm)
+    }
+
+    private fun sendMicAudio(pcm: ByteArray) {
+        speakerDiarizer?.offer(pcm)
         client.sendAudio(pcm)
     }
 

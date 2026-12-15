@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated: 13 December 2026 (version 0.3.1). This policy covers both editions of JARVIS:
+Last updated: 14 December 2026 (version 0.3.9). This policy covers both editions of JARVIS:
 the **GitHub APK** and the **Google Play** build. Where they differ, it says so.
 
 ## In short
@@ -19,9 +19,13 @@ the **GitHub APK** and the **Google Play** build. Where they differ, it says so.
 - Your Gemini, Groq and optional AI-provider API keys (encrypted with Android Keystore-backed storage; never in logs or usage statistics).
 - Wake-word audio: the phrase is detected by an offline model on the phone; audio isn't recorded,
   kept or sent.
+- During an active Gemini voice session, an offline Vosk speaker model may create temporary anonymous
+  speaker labels to keep different voices apart in the transcript. Audio is processed locally for
+  those labels and the x-vectors are neither uploaded nor saved. A speaker label may be stored with
+  the locally encrypted transcript; raw voice still follows the Gemini Live disclosure below.
 - What the screen shows, when you say "show numbers": the list of buttons is read on the phone to
   place the numbers and is never stored or sent.
-- Notes, conversation transcript history, task records, coding workspace and settings (private app storage; memory records use AES-GCM with an Android Keystore key).
+- Notes, conversation transcript history (including anonymous session speaker labels and language tags when available), task records, coding workspace and settings (private app storage; memory records use AES-GCM with an Android Keystore key).
 - Notifications it reads for "what did I miss?" and "watch my messages": in memory only, at most
   12 hours, gone when the app stops.
 - A diagnostic log with timings and states, **never your words**, screen text or keys.
@@ -37,7 +41,7 @@ that service's own privacy terms.
 
 Only during a Gemini conversation, with **your own key**:
 
-- What you say or type, and JARVIS's answers.
+- During an active Gemini Live voice session, your microphone audio is streamed to Google's Gemini service so it can understand and answer. For text-mode requests, the text you send and JARVIS's answers are sent instead.
 - Results of the tools it uses for your request, e.g. a summary of your notifications (codes
   hidden), your calendar for the day you asked about, or a note you asked it to recall.
 - **GitHub APK only:** the text of the screen when you ask it to use an app, and a screenshot for
@@ -130,4 +134,6 @@ to the contact address on the Play Store listing.
 
 ## Foreground screen image sharing (0.3.4)
 
-When the user explicitly asks JARVIS to read or operate the foreground app, the GitHub build may capture a fresh Android Accessibility screenshot, downscale it, and attach it to the active Gemini Live session so image-only UI can be understood. This is not continuous or hidden screen monitoring. Protected apps remain blocked. Screen images are sent to Google's Gemini service as part of that explicit request; users should avoid requesting screen analysis while private information is visible.
+When the user explicitly asks JARVIS to read or operate the foreground app, or to read visible Facebook posts, the GitHub build may capture a fresh Android Accessibility screenshot, downscale it, and attach it to the active Gemini Live session so image-only UI and visible post photos can be understood. This is not continuous or hidden screen monitoring. Protected apps remain blocked. Screen images are sent to Google's Gemini service as part of that explicit request; users should avoid requesting screen analysis while private information is visible.
+
+For an explicit Messenger send request, the GitHub build may search Messenger and send the exact requested text only after it verifies one unique exact display-name result, the matching conversation header, and the exact message in the composer. It does not ask for a second JARVIS Allow tap for that specifically authorized send; ambiguous or unverified chats are not sent to. Other generic Send, Call, Delete, Book and payment actions keep their existing safeguards.

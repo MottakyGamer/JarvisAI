@@ -87,10 +87,25 @@ jobs:
             exit "$build_status"
           fi
 
-      - name: Upload APK artifact
+      - name: Gzip and verify the debug APK
+        shell: bash
+        run: |
+          apk=app/build/outputs/apk/github/debug/app-github-debug.apk
+          compressed=app/build/outputs/apk/github/debug/JARVIS-0.3.9-GITHUB-DEBUG.apk.gz
+          test -s "$apk"
+          gzip -n -9 -c "$apk" > "$compressed"
+          gzip -t "$compressed"
+          source_hash="$(sha256sum "$apk" | cut -d' ' -f1)"
+          expanded_hash="$(gzip -dc "$compressed" | sha256sum | cut -d' ' -f1)"
+          test "$source_hash" = "$expanded_hash"
+          echo "APK size: $(stat -c '%s' "$apk") bytes"
+          echo "Gzip size: $(stat -c '%s' "$compressed") bytes"
+          echo "APK SHA-256: $source_hash"
+
+      - name: Upload compressed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-0.3.8-github-debug
-          path: app/build/outputs/apk/github/debug/app-github-debug.apk
+          name: jarvis-0.3.9-github-debug-gzip
+          path: app/build/outputs/apk/github/debug/JARVIS-0.3.9-GITHUB-DEBUG.apk.gz
           if-no-files-found: error
           retention-days: 14

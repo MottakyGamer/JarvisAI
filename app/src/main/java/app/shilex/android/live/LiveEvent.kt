@@ -6,7 +6,7 @@ import org.json.JSONObject
 sealed interface LiveEvent {
     data object SetupComplete : LiveEvent
     class Audio(val pcm: ByteArray, val sampleRate: Int) : LiveEvent
-    data class UserText(val text: String) : LiveEvent
+    data class UserText(val text: String, val speakerId: String? = null, val language: String? = null) : LiveEvent
     data class AssistantText(val text: String) : LiveEvent
     /** The user started speaking over the reply; drop what is still queued. */
     data object Interrupted : LiveEvent

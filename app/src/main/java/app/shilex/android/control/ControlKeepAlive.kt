@@ -54,7 +54,7 @@ class ControlKeepAlive : Service() {
                 // The system may have dropped the binding (common on MIUI after swipe-close).
                 // We can't force-rebind without a live instance, but keeping this process alive
                 // gives the system a chance to reconnect, and the in-app card tells the user the
-                // one-tap fix.
+                // automatic reconnect while the UI remains honest about an unrecovered binding.
             } else {
                 showForeground(true)
             }
@@ -112,7 +112,7 @@ class ControlKeepAlive : Service() {
         val text = if (connected) {
             "${Branding.ASSISTANT_NAME} can act only when you ask. Tap to open."
         } else {
-            "Accessibility disconnected. Tap Fix, then turn JARVIS off/on once."
+            "Android Accessibility binding is reconnecting. Tap Fix only if it stays disconnected."
         }
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

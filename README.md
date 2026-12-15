@@ -30,9 +30,8 @@ API key**: no account, no subscription, no other AI app needed.
 
 - It **never pays**, types a PIN, password or OTP, or opens banking, UPI, password-manager,
   Play Store or Settings apps. At those steps it shows a **"Your turn"** card and waits for you.
-- Send, Call, Delete, Book and similar taps show an **Allow** card that only your finger can press.
-- Text from other people (screens, messages, emails, invites) can't make it act: after reading
-  it, calls, messages, bookings and memory changes need your tap.
+- Generic Send, Call, Delete, Book and similar actions show an **Allow** card. An explicit Messenger send is the narrow exception: JARVIS verifies one exact recipient and the message, sends once, and stops if the chat is ambiguous.
+- Text from other people (screens, messages, emails, invites) can't make it act. Consequential actions need your tap; the only send exception is a direct Messenger request that passes the exact-recipient, header, composer and visible-send checks described above.
 - Memory refuses anything that looks like a password, PIN, OTP or card number.
 
 See [PRIVACY.md](PRIVACY.md) for exactly what leaves the phone.
@@ -59,8 +58,8 @@ when `SHILEX_KEYSTORE` and `SHILEX_KEYSTORE_PASSWORD` are provided; otherwise th
 is unsigned.
 
 Pushes to `main` or `arena/**` also run the **Build Android APK** GitHub Actions workflow.
-It runs the GitHub-flavor unit tests and stores `app-github-debug.apk` as a downloadable
-artifact for 14 days. This CI APK is signed with the runner's debug key, not a release key;
+It runs the GitHub-flavor unit tests and stores a gzip-compressed GitHub debug APK as a downloadable
+artifact for 14 days (`gzip -d JARVIS-0.3.9-GITHUB-DEBUG.apk.gz` to install). This CI APK is signed with the runner's debug key, not a release key;
 installing it over an APK signed with another key may require uninstalling the older app first.
 
 The "Hey Jarvis" wake word is **not included**: the only available model is licensed for

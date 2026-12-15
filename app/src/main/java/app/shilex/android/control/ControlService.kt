@@ -17,8 +17,9 @@ import kotlin.coroutines.resume
 
 /**
  * JARVIS's phone control (Android Accessibility). It only acts when a tool asks, never on
- * its own; risky taps wait for the user's Allow on [ControlOverlay]. Nothing it reads is
- * stored or logged.
+ * its own; generic risky taps wait for the user's Allow on [ControlOverlay]. The dedicated
+ * Messenger flow has a separate explicit-command gate that verifies recipient and exact text.
+ * Nothing it reads is stored or logged here.
  */
 class ControlService : AccessibilityService() {
     // Lazy: Android can destroy the service before it ever connects.
@@ -87,10 +88,14 @@ class ControlService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         val stillEnabled = ControlRecovery.enabledInSystem(this)
+        // Do not leave a stale process-local instance behind. Callers use this to distinguish a
+        // live Accessibility connection from an enabled Settings toggle whose binding was lost.
+        if (instance === this) instance = null
         Diag.w("control: unbound (enabledInSystem=$stillEnabled)")
         if (stillEnabled) {
             ControlKeepAlive.allowRestart()
             ControlKeepAlive.sync(this)
+            ControlRecovery.requestRebind(this)
         }
         // Return true so the system can call onRebind() instead of a full re-create when it
         // rebinds later (common on MIUI/Redmi after a temporary drop).
@@ -219,6 +224,103 @@ class ControlService : AccessibilityService() {
         }
         return visit(root)
     }
+
+    /** All visible nodes matching [test], in screen/tree order; capped to avoid pathological trees. */
+    fun findAll(test: (AccessibilityNodeInfo) -> Boolean, limit: Int = 160): List<AccessibilityNodeInfo> {
+        val root = appRoot() ?: return emptyList()
+        val matches = ArrayList<AccessibilityNodeInfo>()
+        fun visit(node: AccessibilityNodeInfo) {
+            if (!node.isVisibleToUser || matches.size >= limit.coerceAtLeast(1)) return
+            if (test(node)) matches += node
+            for (i in 0 until node.childCount) {
+                if (matches.size >= limit.coerceAtLeast(1)) break
+                node.getChild(i)?.let(::visit)
+            }
+        }
+        visit(root)
+        return matches
+    }
+
+    /** Screen-space bounds and display height for dedicated, foreground-only UI flows. */
+    fun boundsOnScreen(node: AccessibilityNodeInfo): Rect = Rect().also(node::getBoundsInScreen)
+    fun screenHeightPx(): Int = resources.displayMetrics.heightPixels
+
+    /**
+     * Executes the exact Send control of a user-authorized Messenger message, without the generic
+     * Allow overlay. The dedicated messenger flow must still prove the expected recipient is in
+     * the top chat header and the exact message is in the bottom composer. Protected apps,
+     * locked screens, ad areas, destructive/payment controls, other apps and other outgoing
+     * actions keep their normal ActionGate behavior.
+     */
+    fun clickExplicitMessengerSend(
+        node: AccessibilityNodeInfo,
+        expectedRecipient: String,
+        expectedMessage: String,
+    ): Boolean {
+        val pkg = node.packageName?.toString().orEmpty()
+        if (instance !== this || pkg !in MESSENGER_PACKAGES || foregroundPackage() != pkg || locked() ||
+            expectedRecipient.isBlank() || expectedMessage.isEmpty() || ControlRules.blocked(pkg)
+        ) return false
+        val person = normalizePerson(expectedRecipient)
+        val headerVisible = findAll { candidate ->
+            if (candidate.packageName?.toString() != pkg) return@findAll false
+            val bounds = boundsOnScreen(candidate)
+            bounds.height() > 0 && bounds.bottom <= (screenHeightPx() * CHAT_HEADER_FRACTION) &&
+                normalizePerson(primaryVisibleName(labelOf(candidate))) == person
+        }.isNotEmpty()
+        if (!headerVisible) return false
+
+        val composerVisible = findAll { candidate ->
+            if (candidate.packageName?.toString() != pkg || !candidate.isEditable || candidate.isPassword) return@findAll false
+            val bounds = boundsOnScreen(candidate)
+            bounds.bottom >= (screenHeightPx() * COMPOSER_FRACTION) && candidate.text?.toString() == expectedMessage
+        }.isNotEmpty()
+        if (!composerVisible) return false
+
+        if (!node.isVisibleToUser || !node.isEnabled) return false
+        val sendControls = visibleMessengerSendControls(pkg)
+        val targetKey = messengerSendControlKey(node)
+        if (sendControls.size != 1 || sendControls.keys.singleOrNull() != targetKey) return false
+        val viewId = node.viewIdResourceName ?: ""
+        val label = gateLabel(node, node)
+        if (!ControlRules.isMessengerSendControl(label, viewId)) return false
+        val decision = decide(node)
+        if (decision.verdict == ActionGate.Verdict.Refuse || decision.risk != ControlRules.Risk.Outgoing) return false
+        val approval = ActionGate.grant(approvalKey(node), android.os.SystemClock.elapsedRealtime())
+        return click(node, approval)
+    }
+
+    private fun visibleMessengerSendControls(packageName: String): Map<String, AccessibilityNodeInfo> {
+        val controls = LinkedHashMap<String, AccessibilityNodeInfo>()
+        for (candidate in findAll { it.packageName?.toString() == packageName }) {
+            var target: AccessibilityNodeInfo? = candidate
+            var ancestors = 0
+            while (target != null && !target.isClickable && ancestors++ < SEND_ANCESTOR_LIMIT) {
+                target = target.parent
+            }
+            val acting = target ?: continue
+            if (!acting.isVisibleToUser || !acting.isEnabled) continue
+            val viewId = acting.viewIdResourceName ?: candidate.viewIdResourceName.orEmpty()
+            if (!ControlRules.isMessengerSendControl(gateLabel(candidate, acting), viewId)) continue
+            val bounds = boundsOnScreen(acting)
+            if (bounds.width() <= 0 || bounds.height() <= 0) continue
+            controls.putIfAbsent(messengerSendControlKey(acting), acting)
+        }
+        return controls
+    }
+
+    private fun messengerSendControlKey(node: AccessibilityNodeInfo): String {
+        val bounds = boundsOnScreen(node)
+        return listOf(bounds.left, bounds.top, bounds.right, bounds.bottom, node.viewIdResourceName.orEmpty()).joinToString("|")
+    }
+
+    private fun primaryVisibleName(label: String): String = label.trim()
+        .lineSequence().firstOrNull().orEmpty()
+        .substringBefore(" · ").substringBefore(" • ").substringBefore(" — ").substringBefore(" | ").trim()
+
+    private fun normalizePerson(name: String): String = java.text.Normalizer.normalize(name.trim(), java.text.Normalizer.Form.NFKD)
+        .lowercase(java.util.Locale.ROOT).replace(Regex("\\p{M}+"), "")
+        .replace(Regex("[\\p{Punct}\\s]+"), " ").trim()
 
     /** JARVIS's own package is never operated, except its practice screen while it's in front. */
     fun guardPackage(): String = if (Practice.active) "" else packageName
@@ -455,6 +557,10 @@ class ControlService : AccessibilityService() {
 
     companion object {
         private const val CARD_SHARE = 0.12 // a control bigger than this part of the screen is content
+        private const val CHAT_HEADER_FRACTION = 0.30f
+        private const val COMPOSER_FRACTION = 0.60f
+        private const val SEND_ANCESTOR_LIMIT = 10
+        private val MESSENGER_PACKAGES = setOf("com.facebook.orca", "com.facebook.mlite")
         @Volatile var instance: ControlService? = null
             private set
     }

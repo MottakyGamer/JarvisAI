@@ -32,6 +32,16 @@ class ControlRulesTest {
     }
 
     @Test
+    fun messengerFastPathOnlyRecognizesAnExactSendControl() {
+        assertTrue(ControlRules.isMessengerSendControl("Send", "com.facebook.orca:id/send"))
+        assertTrue(ControlRules.isMessengerSendControl("", "com.facebook.orca:id/send_button"))
+        assertTrue(ControlRules.isMessengerSendControl("পাঠাও", ""))
+        assertFalse(ControlRules.isMessengerSendControl("Send to Jane", ""))
+        assertFalse(ControlRules.isMessengerSendControl("Delete and send", ""))
+        assertFalse(ControlRules.isMessengerSendControl("Pay now", "com.facebook.orca:id/send_button"))
+    }
+
+    @Test
     fun ordinaryTapsAreSafe() {
         assertEquals(Risk.Safe, ControlRules.clickRisk("Play", ""))
         assertEquals(Risk.Safe, ControlRules.clickRisk("Search", "com.app:id/search_box"))

@@ -83,9 +83,9 @@ class LiveClient(private val http: OkHttpClient) {
         socket?.send(LiveProtocol.audioMessage(pcm))
     }
 
-    fun sendImage(jpeg: ByteArray, contextText: String? = null) {
-        socket?.send(LiveProtocol.imageMessage(jpeg, contextText))
-    }
+    /** False when the live socket is gone or refuses the image frame; callers must not claim it was attached. */
+    fun sendImage(jpeg: ByteArray, contextText: String? = null): Boolean =
+        socket?.send(LiveProtocol.imageMessage(jpeg, contextText)) ?: false
 
     fun close() {
         val current = socket ?: return

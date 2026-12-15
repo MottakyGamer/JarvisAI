@@ -51,13 +51,13 @@ object ScreenTools {
     private suspend fun attachCurrentScreen(service: ControlService, host: ToolHost): Boolean {
         val bitmap = service.screenshot() ?: return false
         return try {
-            val maxWidth = 960
+            val maxWidth = 1280
             val scaled = if (bitmap.width > maxWidth) {
                 val height = (bitmap.height * (maxWidth.toFloat() / bitmap.width)).toInt().coerceAtLeast(1)
                 Bitmap.createScaledBitmap(bitmap, maxWidth, height, true)
             } else bitmap
             val bytes = ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 68, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
                 out.toByteArray()
             }
             if (scaled !== bitmap) scaled.recycle()

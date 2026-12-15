@@ -25,6 +25,29 @@ class TranscriptTest {
     }
 
     @Test
+    fun neverMergesDifferentSpeakersOrLanguagesIntoOneLine() {
+        val transcript = Transcript()
+        transcript.add(fromUser = true, piece = "Good morning", speaker = "Speaker 1", language = "en")
+        transcript.add(fromUser = true, piece = "সুপ্রভাত", speaker = "Speaker 2", language = "bn")
+        transcript.add(fromUser = true, piece = "How are you?", speaker = "Speaker 1", language = "en")
+        assertEquals(3, transcript.snapshot().size)
+        assertEquals(listOf("Speaker 1", "Speaker 2", "Speaker 1"), transcript.snapshot().map { it.speaker })
+        assertEquals(listOf("en", "bn", "en"), transcript.snapshot().map { it.language })
+    }
+
+    @Test
+    fun lateSpeakerAttributionUpdatesTheExactLineAndPersistedCopy() {
+        val saved = mutableListOf<Line>()
+        val transcript = Transcript(onPersist = { saved += it })
+        val line = transcript.add(fromUser = true, piece = "hello").last()
+        transcript.endTurn()
+        val updated = transcript.attribute(line.id, "Speaker 2", "en")
+        assertEquals("Speaker 2", updated.single().speaker)
+        assertEquals("en", updated.single().language)
+        assertEquals("Speaker 2", saved.last().speaker)
+    }
+
+    @Test
     fun keepsOnlyTheNewestLines() {
         val t = Transcript(limit = 2)
         t.add(fromUser = true, "a")

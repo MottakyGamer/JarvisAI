@@ -1,5 +1,6 @@
 package app.shilex.android.control
 
+import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
@@ -20,9 +21,9 @@ import app.shilex.android.Diag
  *
  *  1. [ControlKeepAlive] keeps the process alive while phone control is on, so the binding is
  *     never dropped in the first place (the common case, no user action needed).
- *  2. When the process does die and the system reports the service as enabled but unbound,
- *     [lost] notices it the moment the app is opened and the UI offers a one-tap way back;
- *     [requestRebind] nudges the system, and [openSystemSettings] is the honest fallback.
+ *  2. When Android does unbind it, [lost] notices immediately and [requestRebind] asks the
+ *     framework to reconnect the enabled component. A Settings screen is only a last resort
+ *     when Android or the device maker has actually revoked/blocked the service.
  *
  * JARVIS never writes the accessibility setting itself: changing a permission the user granted
  * by hand, silently, is not something an assistant should do.
@@ -62,28 +63,33 @@ object ControlRecovery {
         ControlService.instance == null && enabledInSystem(context)
 
     /**
-     * Asks Android to re-deliver the accessibility service after this process was restarted.
-     * Android only re-binds a component it doesn't consider "crashed"; posting a fresh service
-     * info from a running instance is the supported way to make it re-evaluate. When the
-     * process died there is no instance to ask, so this is best-effort and rate-limited; the
-     * UI's one-tap Settings fallback covers the rest.
+     * Asks Android to re-deliver the accessibility service after an unbind or process restart.
+     * API 24 added the supported static requestRebind call specifically for a service which no
+     * longer has a live instance. Calling setServiceInfo on a stale/missing instance (the old
+     * recovery path) cannot rebind it. Every attempt is rate-limited and only runs while the
+     * user still has JARVIS enabled in Android Accessibility settings.
      */
     @Volatile private var lastAttemptAt = 0L
 
     fun requestRebind(context: Context): Boolean {
-        val service = ControlService.instance
-        if (service == null) {
-            Diag.w("control: rebind requested but no live instance (${describe(context)})")
-            return false
-        }
+        if (!enabledInSystem(context)) return false
         val now = SystemClock.elapsedRealtime()
         if (now - lastAttemptAt < RETRY_GAP_MS) return false
         lastAttemptAt = now
         return runCatching {
-            // Re-setting the service info keeps the system's connection settings fresh; on the
-            // versions where a dead process can be rebound at all, this is the trigger.
-            service.setServiceInfo(service.serviceInfo)
-            true
+            val service = ControlService.instance
+            if (service != null) {
+                // Refresh settings while a live binding exists; the system call below is the
+                // important part when Android has already dropped the process binding.
+                service.setServiceInfo(service.serviceInfo)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                AccessibilityService.requestRebind(component(context))
+                Diag.i("control: Android accessibility rebind requested")
+                true
+            } else {
+                service != null
+            }
         }.onFailure { Diag.w("control: rebind request failed (${it.javaClass.simpleName})") }
             .getOrDefault(false)
     }

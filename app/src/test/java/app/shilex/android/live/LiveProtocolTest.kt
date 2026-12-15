@@ -83,6 +83,14 @@ class LiveProtocolTest {
     }
 
     @Test
+    fun keepsSpeakerAndLanguageMetadataOnInputTranscription() {
+        val events = LiveProtocol.parse(
+            """{"serverContent":{"inputTranscription":{"text":"সুপ্রভাত","speaker_id":"2","language_code":"bn-BD"}}}""",
+        )
+        assertEquals(listOf(LiveEvent.UserText("সুপ্রভাত", "2", "bn-BD")), events)
+    }
+
+    @Test
     fun parsesControlMessages() {
         assertEquals(listOf(LiveEvent.SetupComplete), LiveProtocol.parse("""{"setupComplete": {}}"""))
         assertEquals(listOf(LiveEvent.GoAway), LiveProtocol.parse("""{"goAway": {"timeLeft": "10s"}}"""))

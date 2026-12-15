@@ -405,7 +405,8 @@ private fun Conversation(lines: List<Line>, modifier: Modifier) {
         items(lines, key = { it.id }) { line ->
             Box(Modifier.fillMaxWidth(), contentAlignment = if (line.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
                 Text(
-                    line.text,
+                    (listOfNotNull(line.speaker?.takeIf { it.isNotBlank() }, line.language?.takeIf { it.isNotBlank() })
+                        .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { "[$it] " } ?: "") + line.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (line.fromUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier

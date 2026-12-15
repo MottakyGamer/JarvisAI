@@ -50,13 +50,18 @@ class TaskTest {
     }
 
     @Test
-    fun consequentialMessagingWaitsForUserApproval() {
-        listOf("whatsapp_send", "messenger_send", "sms_send", "call_contact", "book_tickets").forEach {
+    fun messengerSendUsesItsVerifiedExplicitCommandFlowWithoutRedundantApproval() {
+        val messenger = Capabilities.of("messenger_send")!!
+        assertEquals(Risk.High, messenger.risk)
+        assertEquals(Finish.Phone, messenger.finish)
+        assertEquals("", messenger.handover)
+
+        listOf("whatsapp_send", "sms_send", "call_contact", "book_tickets").forEach {
             val cap = Capabilities.of(it)!!
             assertTrue(it, cap.risk >= Risk.High)
             assertEquals(it, Finish.User, cap.finish)
         }
-        listOf("whatsapp_send", "messenger_send", "sms_send").forEach {
+        listOf("whatsapp_send", "sms_send").forEach {
             assertTrue(it, Capabilities.of(it)!!.handover.contains("physical Allow"))
         }
         assertEquals(Risk.Financial, Capabilities.of("book_tickets")!!.risk)

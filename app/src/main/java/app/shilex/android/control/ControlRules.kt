@@ -50,6 +50,21 @@ object ControlRules {
             else -> Risk.Safe
         }
     }
+
+    /**
+     * A narrowly scoped Send-control check for the dedicated Messenger flow. It is intentionally
+     * stricter than the general outgoing-action classifier: content which merely mentions
+     * "send" must never receive the explicit-user-command fast path.
+     */
+    fun isMessengerSendControl(label: String, viewId: String): Boolean {
+        val name = label.trim().lowercase().replace(Regex("\\s+"), " ")
+        val id = viewId.substringAfterLast('/').lowercase().replace('-', '_')
+        val exactLabel = name in setOf(
+            "send", "send message", "send now", "messenger send", "পাঠাও", "পাঠান", "भेजें", "भेजो",
+        )
+        val exactId = id in setOf("send", "send_button", "send_message", "message_send_button")
+        return (exactLabel || exactId) && clickRisk(label, viewId) == Risk.Outgoing
+    }
 }
 
 /** One thing on screen the model can refer to by number. */

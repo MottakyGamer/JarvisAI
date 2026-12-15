@@ -14,8 +14,9 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * Calls and messages. Message tools open the selected conversation with the exact user-provided
- * text; the agent may tap Send only after explicit user intent and the physical Allow card.
+ * Calls and messages. A direct Messenger send is allowed only after an explicit current-turn
+ * request, exact recipient/chat verification and exact-text verification; other send tools keep
+ * their existing confirmation safeguards.
  */
 object CommsTools {
     fun all(): List<PhoneTool> = listOf(CallContact, WhatsAppSend, MessengerSend, SmsSend, ContactShare)
@@ -99,39 +100,40 @@ object CommsTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Opens Facebook Messenger with the exact message. Resolve the intended recipient; if the user explicitly asked to send it and the correct chat is open, use ui_read and prepare it, then wait for the physical JARVIS Allow card before tapping Send. Never send to an uncertain recipient.",
-            *who,
-            Schema.string("message", "The message, in the user's words and language.", required = true),
+            "When the user explicitly asks to send an exact message on Messenger, open Messenger, search the exact named recipient, and send once only if one unique exact profile and the chat header are verified. No extra JARVIS confirmation is needed for that explicit command. If the name is missing, ambiguous, or not confirmed in the chat, do not send and ask for a distinguishing detail.",
+            Schema.string("name", "The recipient's exact Messenger display name, as the user said it.", required = true),
+            Schema.string("message", "The exact message in the user's words and language.", required = true),
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val recipient = args.text("name")
             val message = args.text("message")
-            if (message.isEmpty()) return Results.failed("no_message", "Ask what the message should say.")
-            handsFree(args, MESSENGER)?.let { return it }
-            val to = when (val r = Recipients.resolve(args, host, "message")) {
-                is Recipients.Result.Found -> r
-                is Recipients.Result.Answer -> return r.json
+            if (recipient.isEmpty()) return Results.failed("no_recipient", "Ask who to message on Messenger.")
+            if (message.isEmpty()) return Results.failed("no_message", "Ask what the Messenger message should say.")
+            if (!app.shilex.android.BuildConfig.AI_SCREEN_CONTROL) {
+                return Results.failed("screen_control_unavailable", "This build cannot operate Messenger. Do not claim the message was sent.")
             }
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, message)
-                setPackage("com.facebook.orca")
+            var service = app.shilex.android.control.ControlService.instance
+            if (service == null && app.shilex.android.control.ControlRecovery.enabledInSystem(host.context)) {
+                app.shilex.android.control.ControlRecovery.nudge(host.context)
+                for (attempt in 0 until 12) {
+                    kotlinx.coroutines.delay(250)
+                    service = app.shilex.android.control.ControlService.instance
+                    if (service != null) break
+                }
             }
-            val fallback = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, message)
+            val connectedService = service
+                ?: return Results.failed("control_off", "Phone control is not connected. Messenger was not opened and no message was sent.")
+            if (connectedService.locked()) return Results.failed("locked", "Unlock the phone before sending a Messenger message.")
+
+            val launch = MESSENGER_PACKAGES.firstNotNullOfOrNull { packageName ->
+                host.context.packageManager.getLaunchIntentForPackage(packageName)?.let { packageName to it }
+            } ?: return Results.failed("no_app", "Messenger is not installed; no message was sent.")
+            val (packageName, intent) = launch
+            val note = "Messenger will open. I will search for the exact name $recipient, verify the chat header and exact message, then send once. If the name is ambiguous or the chat cannot be verified, I will stop without sending."
+            return host.openApp(intent, "Messenger", note) {
+                MessengerSendAutomation.send(connectedService, packageName, recipient, message)
             }
-            val chosen = if (intent.resolveActivity(host.context.packageManager) != null) intent else fallback
-            val note = if (chosen.`package` == "com.facebook.orca") {
-                "Messenger is opening with the exact message to ${to.name}. Verify the correct chat is open; if the user explicitly asked to send it, use ui_read and wait for the physical JARVIS Allow card before ui_click on Send. Confirm the message appears in the chat before reporting success."
-            } else {
-                "Messenger isn't installed, so the share sheet will open with the message to ${to.name}. The user must choose Messenger and the correct recipient; after that, if their explicit send request is still active, use ui_read and wait for the physical JARVIS Allow card before ui_click on Send. Verify success."
-            }
-            return host.openApp(
-                chosen,
-                "Messenger",
-                note,
-            ) { SendCheck.watchMessenger(message) }
         }
     }
 
@@ -213,7 +215,7 @@ private fun handsFree(args: JSONObject, packages: Set<String>): JSONObject? {
 }
 
 private val WHATSAPP = setOf("com.whatsapp", "com.whatsapp.w4b")
-private val MESSENGER = setOf("com.facebook.orca", "com.facebook.mlite")
+private val MESSENGER_PACKAGES = listOf("com.facebook.orca", "com.facebook.mlite")
 private val SMS_APPS = setOf("com.google.android.apps.messaging", "com.samsung.android.messaging")
 
 object Recipients {

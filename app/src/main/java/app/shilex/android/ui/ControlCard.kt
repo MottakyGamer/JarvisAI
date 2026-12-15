@@ -72,22 +72,14 @@ fun ControlCard(modifier: Modifier = Modifier, showWhenOn: Boolean = false) {
             when {
                 lost -> InfoRow(
                     "Phone control",
-                    "Settings-এ অন আছে, কিন্তু এখন connected না। Fix চাপুন, তারপর JARVIS-এর Accessibility পেজে একবার Off করে আবার On করুন। Redmi/MIUI-তে বারবার হলে Background running Unrestricted + Autostart অন রাখুন।",
+                    "Android-এ Phone Control ON আছে; JARVIS স্বয়ংক্রিয়ভাবে Accessibility আবার connect করার চেষ্টা করছে। Redmi/MIUI-তে বারবার বিচ্ছিন্ন হলে Background running Unrestricted + Autostart চালু রাখুন।",
                 ) {
-                    TextButton(onClick = {
-                        ControlRecovery.nudge(context)
-                        // Give the component kick / rebind a moment to take effect; if still lost, open settings.
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                            if (ControlRecovery.lost(context)) {
-                                ControlRecovery.openServiceSettings(context)
-                            }
-                        }, 900)
-                    }) { Text("Fix") }
+                    TextButton(onClick = { ControlRecovery.nudge(context) }) { Text("Reconnect") }
                 }
-                !controlLive() -> InfoRow("Phone control", "On, but not connected. Turn it off and on once in Accessibility.") {
+                !controlLive() -> InfoRow("Phone control", "On, but not connected. Android is retrying the Accessibility binding.") {
                     TextButton(onClick = { ControlRecovery.openServiceSettings(context) }) { Text("Open") }
                 }
-                else -> InfoRow("Phone control", "On. Send, call, delete and pay still wait for your Allow.") {
+                else -> InfoRow("Phone control", "On. Explicit Messenger sends are verified and sent once; other Send, Call, Delete, Book and payment actions still wait for Allow.") {
                     TextButton(onClick = {
                         ControlRecovery.openServiceSettings(context)
                     }) { Text("Open") }
@@ -107,8 +99,7 @@ fun ControlCard(modifier: Modifier = Modifier, showWhenOn: Boolean = false) {
         Text(
             if (app.shilex.android.BuildConfig.AI_SCREEN_CONTROL) {
                 "Turn it on so ${Branding.ASSISTANT_NAME} can read your screen and tap, type and scroll " +
-                    "when you ask, e.g. play a song or reply in WhatsApp. Send, call, delete and pay " +
-                    "always wait for you to tap Allow. Banking, UPI, password and Settings apps are never read."
+                    "when you ask, e.g. play a song or reply in WhatsApp. Other Send, call, delete, book and payment actions wait for Allow. An explicit Messenger send is performed only after the exact unique profile, matching chat and exact message are verified, with no extra Allow tap. Banking, UPI, password and Settings apps are never read."
             } else {
                 // Play build: the prominent disclosure for the Accessibility service, exactly what it does.
                 "${Branding.ASSISTANT_NAME} uses Android's Accessibility service so you can use your phone by voice: " +

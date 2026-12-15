@@ -81,10 +81,7 @@ object Capabilities {
             "whatsapp_send", "WhatsApp message", Risk.High, Finish.User,
             "Check the recipient and exact message, then press JARVIS's physical Allow card before Send is tapped.",
         ),
-        Capability(
-            "messenger_send", "Messenger message", Risk.High, Finish.User,
-            "Check the recipient and exact message, then press JARVIS's physical Allow card before Send is tapped.",
-        ),
+        Capability("messenger_send", "Messenger message", Risk.High),
         Capability("email_compose", "Email", Risk.High, Finish.User, "Check the email, then tap Send in the email app."),
         Capability(
             "sms_send", "Text message", Risk.High, Finish.User,

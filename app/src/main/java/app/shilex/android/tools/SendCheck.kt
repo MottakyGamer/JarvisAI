@@ -14,8 +14,14 @@ object SendCheck {
         val head = key(message)
         if (head.isEmpty()) return false
         val stillTyped = elements.any { it.role == "field" && head in key(it.value) }
-        val inChat = elements.any { it.role != "field" && head in key(it.label) }
-        return inChat && !stillTyped
+        return visibleMatchCount(elements, message) > 0 && !stillTyped
+    }
+
+    /** Visible message matches, used to distinguish a newly sent duplicate from an old bubble. */
+    fun visibleMatchCount(elements: List<ScreenElement>, message: String): Int {
+        val head = key(message)
+        if (head.isEmpty()) return 0
+        return elements.count { it.role != "field" && head in key(it.label) }
     }
 
     private fun key(text: String) = text.lowercase().filter { it.isLetterOrDigit() }.take(40)

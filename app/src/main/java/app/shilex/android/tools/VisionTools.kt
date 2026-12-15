@@ -13,7 +13,7 @@ object VisionTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Capture ONE fresh photo from the selected phone camera after the user asks, then send it to the live Gemini session. This is not continuous camera streaming. Answer strictly from visible pixels in this exact photo; never hallucinate objects, text, people, books, rooms or activities that are not clearly visible. If the target is absent, blurred, dark or occluded, say you cannot see it and ask for another photo. Use for reading a paper or identifying an object.",
+            "Capture ONE fresh photo from the selected phone camera after the user asks. Let auto-focus and auto-exposure settle first; use the camera's auto-flash when available in low light. Send the actual captured JPEG to the live Gemini session and confirm the image frame was accepted. This is not continuous camera streaming. Answer strictly from visible pixels in this exact photo; never hallucinate objects, text, people, books, rooms or activities that are not clearly visible. Call it dark only when the photo itself is truly underexposed; if the target is absent, blurred, or occluded, say so. Use for reading a paper or identifying an object.",
             Schema.string("camera", "Which camera to use: back or front.", choices = listOf("back", "front")),
             Schema.string("question", "What the user wants to know about what the camera sees."),
         )
