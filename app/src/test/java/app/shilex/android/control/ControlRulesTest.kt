@@ -22,6 +22,7 @@ class ControlRulesTest {
         assertEquals(Risk.Outgoing, ControlRules.clickRisk("Send", ""))
         assertEquals(Risk.Outgoing, ControlRules.clickRisk("", "com.whatsapp:id/send"))
         assertEquals(Risk.Outgoing, ControlRules.clickRisk("भेजें", ""))
+        assertEquals(Risk.Outgoing, ControlRules.clickRisk("পাঠাও", ""))
         assertEquals(Risk.Outgoing, ControlRules.clickRisk("Voice call", ""))
         assertEquals(Risk.Destructive, ControlRules.clickRisk("Delete for everyone", ""))
         assertEquals(Risk.Money, ControlRules.clickRisk("Place order", ""))

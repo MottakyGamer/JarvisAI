@@ -36,7 +36,7 @@ object ControlRules {
         RegexOption.IGNORE_CASE,
     )
     private val OUTGOING = Regex(
-        """\b(send|submit|post|publish|share|reply|forward|upload|confirm|accept|agree|allow|invite|schedule|book|call|dial|install|bhejo|bhejein)\b|भेज|पोस्ट|कॉल""",
+        """\b(send|submit|post|publish|share|reply|forward|upload|confirm|accept|agree|allow|invite|schedule|book|call|dial|install|bhejo|bhejein)\b|भेज|पोस्ट|कॉल|পাঠা""",
         RegexOption.IGNORE_CASE,
     )
 
