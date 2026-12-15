@@ -113,9 +113,10 @@
             android:turnScreenOn="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The system must bind this component; the signature-level permission guards access. -->
         <service
             android:name=".control.ControlService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/control_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>

@@ -52,9 +52,8 @@ class ControlService : AccessibilityService() {
                 receiverRegistered = true
             }.onFailure { Diag.w("control: screen-off receiver failed (${it.javaClass.simpleName})") }
         }
-        // Keep this process alive while control is on: if Android kills it, the system marks
-        // the service crashed and will not reconnect until the user toggles Accessibility by
-        // hand. The keep-alive stops the kill from happening in the first place.
+        // A Recents swipe must not end phone control. Keep a visible, sticky foreground helper
+        // alive for as long as the user's Accessibility grant remains enabled.
         ControlKeepAlive.allowRestart()
         ControlKeepAlive.sync(this)
         // After a reboot or an update Android reconnects phone control by itself; wake-word /
@@ -95,7 +94,6 @@ class ControlService : AccessibilityService() {
         if (stillEnabled) {
             ControlKeepAlive.allowRestart()
             ControlKeepAlive.sync(this)
-            ControlRecovery.requestRebind(this)
         }
         // Return true so the system can call onRebind() instead of a full re-create when it
         // rebinds later (common on MIUI/Redmi after a temporary drop).

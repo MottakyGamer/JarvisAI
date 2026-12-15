@@ -14,8 +14,8 @@ android {
         applicationId = "app.shilex.android"
         minSdk = 29
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.3.9"
+        versionCode = 19
+        versionName = "0.3.10"
         // Phones only (ONNX Runtime ships native code per CPU type).
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

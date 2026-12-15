@@ -17,17 +17,16 @@ import app.shilex.android.Branding
 import app.shilex.android.Diag
 import app.shilex.android.MainActivity
 import app.shilex.android.R
-import app.shilex.android.data.Settings
 
 /**
  * Keeps JARVIS's process alive while phone control is switched on.
  *
- * Android kills the process of a backgrounded app freely, and when that process dies its
- * Accessibility service is dropped and the system marks it "crashed". The switch in Settings
- * still reads ON, but the system will not bind the service again until the user toggles it;
- * that is exactly the "I have to switch Accessibility off and on after reopening the app"
- * bug. A low-priority foreground service ("phone control is on") keeps the process alive,
- * so the binding survives closing the app, the Recents swipe and low-memory pressure.
+ * Some Android/OEM builds stop a background process when its launcher task is swiped away.
+ * This started, sticky foreground service keeps an ongoing notification while Accessibility is
+ * enabled, so an ordinary Recents swipe does not stop the phone-control process. Android can
+ * still stop services after an explicit Force stop or OEM battery restrictions; in that case
+ * we preserve the user's Accessibility setting and offer the correct Settings shortcut rather
+ * than toggling the service component behind their back.
  *
  * It holds no resources beyond the process itself and is stopped the moment the user turns
  * phone control off.
@@ -47,14 +46,12 @@ class ControlKeepAlive : Service() {
             val connected = ControlService.instance != null
             if (!connected) {
                 Diag.w("control: keep-alive sees accessibility enabled but not connected")
-                // Try to recover: resync keep-alive, request rebind, and (rate-limited) kick the
-                // component so the system re-evaluates the binding on MIUI/Redmi.
+                // Keep the foreground helper visible and wait for Android to reconnect. Never
+                // toggle the component: that can clear the user's Accessibility grant on some ROMs.
                 ControlRecovery.nudge(this@ControlKeepAlive)
                 showForeground(false)
-                // The system may have dropped the binding (common on MIUI after swipe-close).
-                // We can't force-rebind without a live instance, but keeping this process alive
-                // gives the system a chance to reconnect, and the in-app card tells the user the
-                // automatic reconnect while the UI remains honest about an unrecovered binding.
+                // The system may have dropped the binding. We cannot force-bind it from the
+                // app, so the ongoing notification and in-app status expose the Settings shortcut.
             } else {
                 showForeground(true)
             }
@@ -70,9 +67,9 @@ class ControlKeepAlive : Service() {
         instance = this
         startForegroundNow()
         Diag.i("control: keep-alive started")
-        // The system may have lost our binding while this process was starting; this call is
-        // a harmless no-op when the service is already connected.
-        ControlRecovery.requestRebind(this)
+        // Refresh service metadata only if Android has already connected it. A missing binding
+        // cannot be force-started by a third-party app and must not be simulated by disabling it.
+        ControlRecovery.refreshLiveServiceInfo(this)
         main.removeCallbacks(lostCheck)
         main.postDelayed(lostCheck, LOST_CHECK_MS)
     }
@@ -84,9 +81,9 @@ class ControlKeepAlive : Service() {
     private fun showForeground(connected: Boolean) {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
-            CHANNEL, "Phone control", NotificationManager.IMPORTANCE_MIN,
+            CHANNEL, "Phone control", NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Shown while phone control is on, so Android doesn't stop it."
+            description = "Shows that phone control is active when JARVIS is not open."
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
@@ -112,7 +109,7 @@ class ControlKeepAlive : Service() {
         val text = if (connected) {
             "${Branding.ASSISTANT_NAME} can act only when you ask. Tap to open."
         } else {
-            "Android Accessibility binding is reconnecting. Tap Fix only if it stays disconnected."
+            "Accessibility is disconnected. Tap Fix to open JARVIS in Android Accessibility settings."
         }
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -121,7 +118,7 @@ class ControlKeepAlive : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (!connected) {
             builder.addAction(0, "Fix", fix)
@@ -138,9 +135,8 @@ class ControlKeepAlive : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Keep the foreground recovery helper alive when the launcher removes the task.
-        // This cannot re-grant Accessibility if Android/OEM settings revoke it, but it
-        // immediately re-checks the system state and requests a supported rebind when enabled.
+        // A Recents swipe removes the activity task, not the user's Accessibility permission.
+        // Keep the started foreground service sticky and do not change the service component.
         if (ControlRecovery.enabledInSystem(this)) {
             ControlKeepAlive.allowRestart()
             ControlRecovery.nudge(this)
@@ -171,7 +167,8 @@ class ControlKeepAlive : Service() {
     }
 
     companion object {
-        private const val CHANNEL = "control_alive"
+        // New ID raises the old hidden-min channel to a visible low-priority FGS notice.
+        private const val CHANNEL = "control_alive_v2"
         private const val NOTIFICATION_ID = 2
         private const val LOST_CHECK_MS = 15_000L
 

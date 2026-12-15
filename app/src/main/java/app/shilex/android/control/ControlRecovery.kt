@@ -9,21 +9,15 @@ import android.view.accessibility.AccessibilityManager
 import app.shilex.android.Diag
 
 /**
- * Keeps phone control working across process death — the fix for "after I close the app and
- * open it again, control doesn't work until I switch Accessibility off and on".
+ * Keeps phone control available after the launcher task is swiped away. The accessibility
+ * service is bound by Android, not by JARVIS's activity; a Recents swipe must not be treated as
+ * a request to disable it. [ControlKeepAlive] remains a visible, sticky foreground service while
+ * the user's Accessibility switch is on, so task removal does not stop the phone-control process.
  *
- * Why it happens (Android framework behaviour): the accessibility binding lives in the system
- * server, but it is bound to JARVIS's process. When Android kills that process (low memory, a
- * Recents swipe, a battery optimiser) the system marks our service "crashed" and deliberately
- * does NOT bind it again — the switch in Settings still shows ON, yet nothing works until the
- * user toggles it by hand. Recovery therefore has two halves:
- *
- *  1. [ControlKeepAlive] keeps the process alive while phone control is on, so the binding is
- *     never dropped in the first place (the common case, no user action needed).
- *  2. When Android does unbind it, [lost] detects the missing instance and [requestRebind]
- *     makes a rate-limited, best-effort PackageManager state nudge so Android re-evaluates the
- *     already-enabled component. There is no public API for an app to force-bind this service;
- *     if the system still does not reconnect it, the user can reopen the service in Settings.
+ * Android provides no public API for an app to force-bind a missing AccessibilityService. If an
+ * OEM or the system disconnects it anyway, we detect that state, keep the foreground helper up,
+ * and offer the user the correct Settings page. We never toggle the service component or write
+ * the protected Accessibility setting to simulate an automatic rebind.
  *
  * JARVIS never writes the accessibility setting itself: changing a permission the user granted
  * by hand, silently, is not something an assistant should do.
@@ -63,73 +57,36 @@ object ControlRecovery {
         ControlService.instance == null && enabledInSystem(context)
 
     /**
-     * Best-effort recovery after an unbind or process restart. Android exposes no public API
-     * for a third-party app to force-bind an AccessibilityService, so, while the user's system
-     * accessibility grant is still enabled, toggle only this component's PackageManager state
-     * (never the protected accessibility setting) to make Android re-evaluate the binding.
-     * Attempts are rate-limited; if Android/OEM policy still blocks it, the UI offers Settings.
+     * Refreshes settings on an already-live AccessibilityService. Android exposes no public API
+     * for a third-party app to force-bind a missing service. In particular, changing PackageManager
+     * enabled state can make Android disable the user's accessibility grant, so a missing instance
+     * is left alone while the foreground keep-alive waits for the system to reconnect it.
      */
     @Volatile private var lastAttemptAt = 0L
 
-    fun requestRebind(context: Context): Boolean {
+    fun refreshLiveServiceInfo(context: Context): Boolean {
         if (!enabledInSystem(context)) return false
+        val service = ControlService.instance ?: return false
         val now = SystemClock.elapsedRealtime()
         if (lastAttemptAt != 0L && now - lastAttemptAt < RETRY_GAP_MS) return false
         lastAttemptAt = now
         return runCatching {
-            val service = ControlService.instance
-            val recovered = if (service != null) {
-                service.setServiceInfo(service.serviceInfo)
-                true
-            } else {
-                kickComponent(context)
-            }
-            if (recovered) Diag.i("control: accessibility recovery requested")
-            recovered
-        }.onFailure { Diag.w("control: rebind nudge failed (${it.javaClass.simpleName})") }
+            service.setServiceInfo(service.serviceInfo)
+            Diag.i("control: live accessibility service info refreshed")
+            true
+        }.onFailure { Diag.w("control: accessibility refresh failed (${it.javaClass.simpleName})") }
             .getOrDefault(false)
     }
 
     /**
-     * Best-effort "kick": toggles the component's package-manager state off/on so the system
-     * re-evaluates the accessibility binding. Does NOT touch the user's Accessibility setting
-     * (Settings.Secure). Always restores the original enabled state.
-     */
-    @Volatile private var lastKickAt = 0L
-    fun kickComponent(context: Context): Boolean {
-        if (ControlService.instance != null) return true
-        if (!enabledInSystem(context)) return false
-        val now = SystemClock.elapsedRealtime()
-        if (lastKickAt != 0L && now - lastKickAt < KICK_GAP_MS) return false
-        lastKickAt = now
-        val pm = context.packageManager
-        val cn = component(context)
-        val original = pm.getComponentEnabledSetting(cn)
-        return runCatching {
-            pm.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
-            pm.setComponentEnabledSetting(cn, original, android.content.pm.PackageManager.DONT_KILL_APP)
-            Diag.i("control: component kick done (was=$original)")
-            true
-        }.onFailure {
-            runCatching { pm.setComponentEnabledSetting(cn, original, android.content.pm.PackageManager.DONT_KILL_APP) }
-            Diag.w("control: component kick failed (${it.javaClass.simpleName})")
-        }.getOrDefault(false)
-    }
-
-    /**
-     * Best-effort recovery when the system lost the binding but the setting is still on.
-     * Refreshes a live instance or nudges the component; if it remains disconnected, the UI
-     * should offer the user the Accessibility settings page.
+     * Keeps the visible foreground helper running while the user's Settings switch is on.
+     * If the system has not bound the service yet, do not toggle its component or alter the
+     * protected Accessibility settings; let Android retry and expose a Settings shortcut in UI.
      */
     fun nudge(context: Context): Boolean {
         ControlKeepAlive.sync(context)
-        val rebound = requestRebind(context)
-        if (rebound) return true
-        if (lost(context)) {
-            // No live instance: try a safe package-manager component kick so the system
-            // re-evaluates the binding (MIUI sometimes drops the binding but keeps the toggle on).
-            kickComponent(context)
-        }
+        if (ControlService.instance == null) return false
+        refreshLiveServiceInfo(context)
         return ControlService.instance != null
     }
 
@@ -170,5 +127,4 @@ object ControlRecovery {
 
     /** Minimum gap between recovery attempts (protects against a start loop). */
     private const val RETRY_GAP_MS = 10_000L
-    private const val KICK_GAP_MS = 30_000L
 }

@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated: 14 December 2026 (version 0.3.9). This policy covers both editions of JARVIS:
+Last updated: 14 December 2026 (version 0.3.10). This policy covers both editions of JARVIS:
 the **GitHub APK** and the **Google Play** build. Where they differ, it says so.
 
 ## In short

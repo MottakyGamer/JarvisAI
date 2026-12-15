@@ -72,11 +72,11 @@ fun ControlCard(modifier: Modifier = Modifier, showWhenOn: Boolean = false) {
             when {
                 lost -> InfoRow(
                     "Phone control",
-                    "Android-এ Phone Control ON আছে; JARVIS স্বয়ংক্রিয়ভাবে Accessibility আবার connect করার চেষ্টা করছে। Redmi/MIUI-তে বারবার বিচ্ছিন্ন হলে Background running Unrestricted + Autostart চালু রাখুন।",
+                    "Accessibility ON আছে, কিন্তু Android service-টি disconnect করেছে। JARVIS background service চালু রাখার চেষ্টা করছে; Android নিজে bind না করলে এখানে JARVIS switch off/on করুন। Redmi/MIUI-তে Autostart এবং Battery: Unrestricted দিন।",
                 ) {
-                    TextButton(onClick = { ControlRecovery.nudge(context) }) { Text("Reconnect") }
+                    TextButton(onClick = { ControlRecovery.openServiceSettings(context) }) { Text("Open settings") }
                 }
-                !controlLive() -> InfoRow("Phone control", "On, but not connected. Android is retrying the Accessibility binding.") {
+                !controlLive() -> InfoRow("Phone control", "On, but Android has not connected the Accessibility service.") {
                     TextButton(onClick = { ControlRecovery.openServiceSettings(context) }) { Text("Open") }
                 }
                 else -> InfoRow("Phone control", "On. Explicit Messenger sends are verified and sent once; other Send, Call, Delete, Book and payment actions still wait for Allow.") {

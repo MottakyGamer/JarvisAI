@@ -1,6 +1,6 @@
-# Build status — JARVIS 0.3.9
+# Build status — JARVIS 0.3.10
 
-- The local Gradle test command was attempted but this sandbox has no JDK (`JAVA_HOME` is unset and `java` is not on `PATH`).
-- The `Build Android APK` GitHub Actions workflow runs `:app:testGithubDebugUnitTest` and `:app:assembleGithubDebug`, then gzips the APK, checks gzip integrity, and verifies that decompression reproduces the APK SHA-256.
-- GitHub Actions and device verification for this source revision are pending. In particular, Accessibility rebinding, Messenger send verification, Camera2 focus/auto-flash behavior, Facebook image-only reading, and live speaker attribution need runtime/device testing.
-- The GitHub debug APK is not a release-signed build. Only its compressed `.apk.gz` artifact is intended for Google Drive; do not upload the raw APK.
+- This revision fixes Accessibility loss after a Recents swipe by keeping the sticky foreground helper visible, exposing the service to Android's system binder with the required binding permission, and removing PackageManager component toggling from recovery.
+- Local Gradle tests/build are unavailable in this sandbox because no JDK is installed (`JAVA_HOME` is unset and `java` is not on `PATH`). GitHub Actions runs `:app:testGithubDebugUnitTest` and `:app:assembleGithubDebug`, gzips the APK, verifies gzip integrity and the APK SHA-256, and uploads the compressed artifact.
+- CI for the current 0.3.10 revision and runtime validation on a phone are pending. Force-stop and OEM battery/autostart policies remain OS-controlled.
+- The GitHub debug APK is not release-signed. Only the compressed `.apk.gz` is intended for Google Drive; do not upload the raw APK.

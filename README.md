@@ -59,7 +59,7 @@ is unsigned.
 
 Pushes to `main` or `arena/**` also run the **Build Android APK** GitHub Actions workflow.
 It runs the GitHub-flavor unit tests and stores a gzip-compressed GitHub debug APK as a downloadable
-artifact for 14 days (`gzip -d JARVIS-0.3.9-GITHUB-DEBUG.apk.gz` to install). This CI APK is signed with the runner's debug key, not a release key;
+artifact for 14 days (`gzip -d JARVIS-0.3.10-GITHUB-DEBUG.apk.gz` to install). This CI APK is signed with the runner's debug key, not a release key;
 installing it over an APK signed with another key may require uninstalling the older app first.
 
 The "Hey Jarvis" wake word is **not included**: the only available model is licensed for
