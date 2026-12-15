@@ -226,7 +226,7 @@ class ControlService : AccessibilityService() {
     }
 
     /** All visible nodes matching [test], in screen/tree order; capped to avoid pathological trees. */
-    fun findAll(test: (AccessibilityNodeInfo) -> Boolean, limit: Int = 160): List<AccessibilityNodeInfo> {
+    fun findAll(limit: Int = 160, test: (AccessibilityNodeInfo) -> Boolean): List<AccessibilityNodeInfo> {
         val root = appRoot() ?: return emptyList()
         val matches = ArrayList<AccessibilityNodeInfo>()
         fun visit(node: AccessibilityNodeInfo) {
