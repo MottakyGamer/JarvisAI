@@ -1,0 +1,111 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build githubDebug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          # Match the 12.0 command-line tools preinstalled on ubuntu-24.04 runners.
+          cmdline-tools-version: "11076708"
+
+      - name: Install Android build packages
+        run: sdkmanager "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests and build installable debug APK
+        shell: bash
+        run: |
+          if ./gradlew :app:testGithubDebugUnitTest :app:assembleGithubDebug --no-daemon --stacktrace --console=plain > gradle-build.log 2>&1; then
+            tail -n 50 gradle-build.log
+          else
+            build_status=$?
+            tail -n 50 gradle-build.log
+            python3 - <<'PY' > gradle-error-summary.txt
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree
+          reports = sorted(Path("app/build/test-results/testGithubDebugUnitTest").glob("TEST-*.xml"))
+          failures = []
+          for report in reports:
+              try:
+                  root = ElementTree.parse(report).getroot()
+              except ElementTree.ParseError:
+                  continue
+              for case in root.findall(".//testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is not None:
+                      name = f"{case.get('classname', 'unknown')}.{case.get('name', 'unknown')}"
+                      detail = (failure.get("message", "") + " " + (failure.text or "").strip()).strip()
+                      failures.append(f"TEST FAILURE: {name}: {detail[:1500]}")
+          for failure in failures[:10]:
+              print(failure)
+          lines = Path("gradle-build.log").read_text(errors="replace").splitlines()
+          pattern = re.compile(r"FAILURE:|What went wrong:|Execution failed for task|Could not (?:resolve|find)|^e: |^.*error:|^> Task .* FAILED|BUILD FAILED|Unresolved reference", re.IGNORECASE)
+          hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+          if hits:
+              shown = set()
+              for i in hits[-30:]:
+                  for j in range(max(0, i - 1), min(len(lines), i + 5)):
+                      if j not in shown:
+                          print(f"{j + 1}: {lines[j][:500]}")
+                          shown.add(j)
+          else:
+              print("No common Gradle error marker found; first 80 log lines:")
+              for i, line in enumerate(lines[:80], 1):
+                  print(f"{i}: {line[:500]}")
+          PY
+            error_summary="$(tr '\n' ' ' < gradle-error-summary.txt | sed 's/%/%25/g; s/\r/%0D/g')"
+            echo "::error title=Gradle build failed::$error_summary"
+            exit "$build_status"
+          fi
+
+      - name: Gzip and verify the debug APK
+        shell: bash
+        run: |
+          apk=app/build/outputs/apk/github/debug/app-github-debug.apk
+          compressed=app/build/outputs/apk/github/debug/JARVIS-0.3.10-GITHUB-DEBUG.apk.gz
+          test -s "$apk"
+          gzip -n -9 -c "$apk" > "$compressed"
+          gzip -t "$compressed"
+          source_hash="$(sha256sum "$apk" | cut -d' ' -f1)"
+          expanded_hash="$(gzip -dc "$compressed" | sha256sum | cut -d' ' -f1)"
+          test "$source_hash" = "$expanded_hash"
+          echo "APK size: $(stat -c '%s' "$apk") bytes"
+          echo "Gzip size: $(stat -c '%s' "$compressed") bytes"
+          echo "APK SHA-256: $source_hash"
+
+      - name: Upload compressed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-0.3.10-github-debug-gzip
+          path: app/build/outputs/apk/github/debug/JARVIS-0.3.10-GITHUB-DEBUG.apk.gz
+          if-no-files-found: error
+          retention-days: 14
