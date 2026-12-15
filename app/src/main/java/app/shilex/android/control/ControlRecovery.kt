@@ -1,6 +1,5 @@
 package app.shilex.android.control
 
-import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
@@ -21,9 +20,10 @@ import app.shilex.android.Diag
  *
  *  1. [ControlKeepAlive] keeps the process alive while phone control is on, so the binding is
  *     never dropped in the first place (the common case, no user action needed).
- *  2. When Android does unbind it, [lost] notices immediately and [requestRebind] asks the
- *     framework to reconnect the enabled component. A Settings screen is only a last resort
- *     when Android or the device maker has actually revoked/blocked the service.
+ *  2. When Android does unbind it, [lost] detects the missing instance and [requestRebind]
+ *     makes a rate-limited, best-effort PackageManager state nudge so Android re-evaluates the
+ *     already-enabled component. There is no public API for an app to force-bind this service;
+ *     if the system still does not reconnect it, the user can reopen the service in Settings.
  *
  * JARVIS never writes the accessibility setting itself: changing a permission the user granted
  * by hand, silently, is not something an assistant should do.
@@ -63,34 +63,30 @@ object ControlRecovery {
         ControlService.instance == null && enabledInSystem(context)
 
     /**
-     * Asks Android to re-deliver the accessibility service after an unbind or process restart.
-     * API 24 added the supported static requestRebind call specifically for a service which no
-     * longer has a live instance. Calling setServiceInfo on a stale/missing instance (the old
-     * recovery path) cannot rebind it. Every attempt is rate-limited and only runs while the
-     * user still has JARVIS enabled in Android Accessibility settings.
+     * Best-effort recovery after an unbind or process restart. Android exposes no public API
+     * for a third-party app to force-bind an AccessibilityService, so, while the user's system
+     * accessibility grant is still enabled, toggle only this component's PackageManager state
+     * (never the protected accessibility setting) to make Android re-evaluate the binding.
+     * Attempts are rate-limited; if Android/OEM policy still blocks it, the UI offers Settings.
      */
     @Volatile private var lastAttemptAt = 0L
 
     fun requestRebind(context: Context): Boolean {
         if (!enabledInSystem(context)) return false
         val now = SystemClock.elapsedRealtime()
-        if (now - lastAttemptAt < RETRY_GAP_MS) return false
+        if (lastAttemptAt != 0L && now - lastAttemptAt < RETRY_GAP_MS) return false
         lastAttemptAt = now
         return runCatching {
             val service = ControlService.instance
-            if (service != null) {
-                // Refresh settings while a live binding exists; the system call below is the
-                // important part when Android has already dropped the process binding.
+            val recovered = if (service != null) {
                 service.setServiceInfo(service.serviceInfo)
-            }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                AccessibilityService.requestRebind(component(context))
-                Diag.i("control: Android accessibility rebind requested")
                 true
             } else {
-                service != null
+                kickComponent(context)
             }
-        }.onFailure { Diag.w("control: rebind request failed (${it.javaClass.simpleName})") }
+            if (recovered) Diag.i("control: accessibility recovery requested")
+            recovered
+        }.onFailure { Diag.w("control: rebind nudge failed (${it.javaClass.simpleName})") }
             .getOrDefault(false)
     }
 
@@ -104,7 +100,7 @@ object ControlRecovery {
         if (ControlService.instance != null) return true
         if (!enabledInSystem(context)) return false
         val now = SystemClock.elapsedRealtime()
-        if (now - lastKickAt < KICK_GAP_MS) return false
+        if (lastKickAt != 0L && now - lastKickAt < KICK_GAP_MS) return false
         lastKickAt = now
         val pm = context.packageManager
         val cn = component(context)
@@ -122,8 +118,8 @@ object ControlRecovery {
 
     /**
      * Best-effort recovery when the system lost the binding but the setting is still on.
-     * Re-binds the live instance when possible; otherwise kicks the component and the caller
-     * should open settings.
+     * Refreshes a live instance or nudges the component; if it remains disconnected, the UI
+     * should offer the user the Accessibility settings page.
      */
     fun nudge(context: Context): Boolean {
         ControlKeepAlive.sync(context)
